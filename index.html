@@ -49,6 +49,15 @@
           placeholder="Search by title or author…"
           aria-label="Search books by title or author"
           autocomplete="off">
+        <select id="library-sort" class="library-sort" aria-label="Sort books">
+          <option value="insertion" selected>Insertion order</option>
+          <option value="title:asc">Title A→Z</option>
+          <option value="title:desc">Title Z→A</option>
+          <option value="author:asc">Author A→Z</option>
+          <option value="author:desc">Author Z→A</option>
+          <option value="pages:asc">Pages low→high</option>
+          <option value="pages:desc">Pages high→low</option>
+        </select>
       </div>
       <p class="empty-state" id="empty-state">No books yet — add your first one above.</p>
       <p class="no-match" id="no-match" hidden>No books match your search.</p>

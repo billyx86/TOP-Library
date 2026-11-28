@@ -1,11 +1,20 @@
 // UI layer. All validation and data logic lives in lib.js; this file only
 // wires the DOM to that pure logic and handles rendering.
-import { addBook, loadLibrary, saveLibrary, updateBook, removeBook, filterBooks } from './lib.js';
+import {
+  addBook,
+  loadLibrary,
+  saveLibrary,
+  updateBook,
+  removeBook,
+  filterBooks,
+  sortBooks,
+} from './lib.js';
 
 // Library restored from localStorage (books survive a page reload).
 let myLibrary = loadLibrary(window.localStorage);
 let storageOk = true;
 let editingId = null;
+let currentSort = { key: 'insertion', direction: 'asc' };
 
 const form = document.getElementById('add-book-form');
 const formHeading = document.getElementById('add-heading');
@@ -20,6 +29,15 @@ const emptyState = document.getElementById('empty-state');
 const noMatchState = document.getElementById('no-match');
 const countBadge = document.getElementById('book-count');
 const searchInput = document.getElementById('library-search');
+const sortSelect = document.getElementById('library-sort');
+
+function parseSortValue(value) {
+  if (!value || value === 'insertion') {
+    return { key: 'insertion', direction: 'asc' };
+  }
+  const [key, direction = 'asc'] = value.split(':');
+  return { key, direction };
+}
 
 function renderError(message) {
   errorList.textContent = message || '';
@@ -69,7 +87,8 @@ function renderLibrary() {
   countBadge.textContent = total === 1 ? '1 book' : `${total} books`;
 
   const query = searchInput.value;
-  const visible = filterBooks(myLibrary, query);
+  const filtered = filterBooks(myLibrary, query);
+  const visible = sortBooks(filtered, currentSort.key, currentSort.direction);
 
   // Two distinct empty states: no books at all vs. a search that matched
   // nothing.
@@ -163,5 +182,11 @@ cancelButton.addEventListener('click', () => {
 // Live-filter the shelf as the user types. The query is applied on every
 // keystroke (including the native clear button on type="search").
 searchInput.addEventListener('input', () => renderLibrary());
+
+// Sort only the visible view; myLibrary keeps its stored insertion order.
+sortSelect.addEventListener('change', () => {
+  currentSort = parseSortValue(sortSelect.value);
+  renderLibrary();
+});
 
 renderLibrary();
