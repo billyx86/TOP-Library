@@ -47,6 +47,45 @@ body {
   color: var(--muted);
 }
 
+.save-warning {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  background: #fdf2ee;
+  border: 1px solid #e6b8ad;
+  border-left: 4px solid var(--error);
+  border-radius: 8px;
+  color: var(--error);
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.save-warning[hidden] {
+  display: none;
+}
+
+.save-warning-text {
+  margin: 0;
+}
+
+.save-warning-dismiss {
+  background: transparent;
+  color: var(--error);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.save-warning-dismiss:hover {
+  background: #f8dfd9;
+  color: var(--error);
+}
+
 .add-section,
 .library-section {
   margin-top: 2rem;

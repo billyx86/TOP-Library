@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Book, saveLibrary, loadLibrary, newId } from './lib.js';
+import { Book, addBook, saveLibrary, loadLibrary, newId } from './lib.js';
+import { createPersister } from './script.js';
 
 /** In-memory stand-in for localStorage. */
 function mockStorage() {
@@ -117,4 +118,136 @@ test('save → load preserves ids so edit/remove can target books', () => {
   saveLibrary(storage, books);
   const loaded = loadLibrary(storage);
   assert.equal(loaded[0].id, books[0].id);
+});
+
+// --- persist() warning banner (issue #16) ----------------------------------
+
+function mockWarningBanner() {
+  return {
+    warningEl: { hidden: true },
+    warningTextEl: { textContent: '' },
+  };
+}
+
+function mockTimers() {
+  let nextId = 1;
+  const pending = new Map();
+  return {
+    pending,
+    setTimer: (fn) => {
+      const id = nextId++;
+      pending.set(id, fn);
+      return id;
+    },
+    clearTimer: (id) => {
+      pending.delete(id);
+    },
+    fireAll: () => {
+      for (const [id, fn] of [...pending.entries()]) {
+        pending.delete(id);
+        fn();
+      }
+    },
+  };
+}
+
+test('persist() with failing storage surfaces a visible save-warning and keeps library state', () => {
+  const { warningEl, warningTextEl } = mockWarningBanner();
+  const timers = mockTimers();
+  const { persist } = createPersister({
+    storage: failingStorage(),
+    warningEl,
+    warningTextEl,
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+
+  let library = [new Book({ id: '1', title: 'Dune', author: 'Herbert', pages: 412 })];
+  const added = addBook(library, { title: 'Neuromancer', author: 'Gibson', pages: '271' });
+  library = added.books;
+
+  const result = persist(library);
+  assert.equal(result.saved, false);
+  assert.equal(warningEl.hidden, false, 'save warning must become visible');
+  assert.match(warningTextEl.textContent, /Changes could not be saved:.*QuotaExceededError/);
+  assert.equal(library.length, 2, 'in-session library state is preserved');
+  assert.equal(library[1].title, 'Neuromancer');
+});
+
+test('persist() surfaces a save-warning when loadLibrary succeeded but a subsequent save fails', () => {
+  const backing = mockStorage();
+  saveLibrary(backing, [new Book({ id: '1', title: 'Dune', author: 'Herbert', pages: 412 })]);
+
+  // Storage that reads fine (load path succeeds) but fails on subsequent writes.
+  const readOnlyStorage = {
+    getItem: (k) => backing.getItem(k),
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+  };
+
+  let library = loadLibrary(readOnlyStorage);
+  assert.equal(library.length, 1);
+
+  const { warningEl, warningTextEl } = mockWarningBanner();
+  const timers = mockTimers();
+  const { persist } = createPersister({
+    storage: readOnlyStorage,
+    warningEl,
+    warningTextEl,
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+
+  library = addBook(library, { title: 'The Hobbit', author: 'Tolkien', pages: '310' }).books;
+  const result = persist(library);
+  assert.equal(result.saved, false);
+  assert.equal(warningEl.hidden, false);
+  assert.match(warningTextEl.textContent, /Changes could not be saved:.*QuotaExceededError/);
+  assert.equal(library.length, 2);
+});
+
+test('persist() warning supports manual dismiss, auto-dismiss, and clears on successful save', () => {
+  const { warningEl, warningTextEl } = mockWarningBanner();
+  const timers = mockTimers();
+  let shouldFail = true;
+  const flakyStorage = {
+    getItem: () => null,
+    setItem: () => {
+      if (shouldFail) throw new Error('QuotaExceededError');
+    },
+  };
+
+  const { persist, dismissWarning } = createPersister({
+    storage: flakyStorage,
+    warningEl,
+    warningTextEl,
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+
+  const books = [new Book({ id: '1', title: 'Dune', author: 'Herbert', pages: 412 })];
+
+  // Manual dismiss hides banner and cancels auto-dismiss timer.
+  persist(books);
+  assert.equal(warningEl.hidden, false);
+  assert.equal(timers.pending.size, 1);
+  dismissWarning();
+  assert.equal(warningEl.hidden, true);
+  assert.equal(warningTextEl.textContent, '');
+  assert.equal(timers.pending.size, 0);
+
+  // Auto-dismiss hides banner when timer fires.
+  persist(books);
+  assert.equal(warningEl.hidden, false);
+  timers.fireAll();
+  assert.equal(warningEl.hidden, true);
+
+  // Subsequent successful save clears an active warning.
+  persist(books);
+  assert.equal(warningEl.hidden, false);
+  shouldFail = false;
+  const ok = persist(books);
+  assert.equal(ok.saved, true);
+  assert.equal(warningEl.hidden, true);
 });

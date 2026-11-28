@@ -14,6 +14,14 @@
       <h1>My Library</h1>
       <p class="tagline">A little shelf of books, kept in JavaScript.</p>
       <p class="book-count" id="book-count" aria-live="polite">0 books</p>
+      <div class="save-warning" id="save-warning" role="alert" hidden>
+        <p class="save-warning-text" id="save-warning-text"></p>
+        <button
+          type="button"
+          class="save-warning-dismiss"
+          id="save-warning-dismiss"
+          aria-label="Dismiss save warning">✕</button>
+      </div>
     </header>
 
     <section class="add-section" aria-labelledby="add-heading">
