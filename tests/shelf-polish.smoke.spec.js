@@ -109,3 +109,68 @@ test('storage failure surfaces a dismissible save-warning while keeping in-sessi
   await warning.waitFor({ state: 'hidden' });
   assert.equal(await warning.isVisible(), false);
 });
+
+// --- responsive narrow viewport layout (issue #15) --------------------------
+
+test('mobile viewport (375x667) stacks form fields, full-width search, and book cards without overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(baseUrl);
+  await addBookViaForm(page, 'Dune', 'Frank Herbert', '412');
+
+  // Search input spans full width of the controls container.
+  const controlsBox = await page.locator('.library-controls').boundingBox();
+  const searchBox = await page.locator('#library-search').boundingBox();
+  assert.ok(controlsBox && searchBox, 'controls and search must be rendered');
+  assert.ok(
+    Math.abs(searchBox.width - controlsBox.width) <= 2,
+    `expected full-width search (${searchBox.width}px) to match container (${controlsBox.width}px)`,
+  );
+
+  // Add-book form fields stack vertically in order.
+  const titleInputBox = await page.locator('#book-title').boundingBox();
+  const authorInputBox = await page.locator('#book-author').boundingBox();
+  const pagesInputBox = await page.locator('#book-pages').boundingBox();
+  assert.ok(titleInputBox && authorInputBox && pagesInputBox);
+  assert.ok(titleInputBox.y + titleInputBox.height <= authorInputBox.y);
+  assert.ok(authorInputBox.y + authorInputBox.height <= pagesInputBox.y);
+
+  // Book card collapses to a single column with all parts visible and stacked.
+  const card = page.locator('#library .book-card').first();
+  const cardTitle = card.locator('.book-title');
+  const cardMeta = card.locator('.book-meta');
+  const cardPages = card.locator('.book-pages');
+  const cardActions = card.locator('.book-actions');
+
+  for (const el of [cardTitle, cardMeta, cardPages, cardActions]) {
+    assert.equal(await el.isVisible(), true);
+  }
+
+  const cardBox = await card.boundingBox();
+  const cardTitleBox = await cardTitle.boundingBox();
+  const cardMetaBox = await cardMeta.boundingBox();
+  const cardPagesBox = await cardPages.boundingBox();
+  const cardActionsBox = await cardActions.boundingBox();
+  assert.ok(cardBox && cardTitleBox && cardMetaBox && cardPagesBox && cardActionsBox);
+
+  assert.ok(cardTitleBox.y < cardMetaBox.y, 'meta should stack below title');
+  assert.ok(cardMetaBox.y < cardPagesBox.y, 'pages should stack below meta');
+  assert.ok(cardPagesBox.y < cardActionsBox.y, 'actions should stack below pages');
+  assert.ok(
+    cardBox.height >=
+      cardTitleBox.height + cardMetaBox.height + cardPagesBox.height + cardActionsBox.height,
+    'card height should accommodate all stacked rows',
+  );
+
+  // No horizontal overflow at 375px.
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  assert.ok(
+    overflow.scrollWidth <= overflow.clientWidth,
+    `expected no horizontal overflow (scrollWidth=${overflow.scrollWidth}, clientWidth=${overflow.clientWidth})`,
+  );
+  assert.ok(cardBox.x + cardBox.width <= 375, 'book card must fit within 375px viewport');
+});
