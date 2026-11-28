@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Book, parseBookInput, addBook, filterBooks } from './lib.js';
+import { Book, parseBookInput, addBook, filterBooks, sortBooks } from './lib.js';
 
 test('Book builds a record and formats a summary', () => {
   const b = new Book({ title: 'Dune', author: 'Herbert', pages: 412 });
@@ -137,4 +137,105 @@ test('filterBooks: returns a NEW array — the input is not mutated', () => {
 test('filterBooks: tolerates a non-array library', () => {
   assert.deepEqual(filterBooks(undefined, 'Dune'), []);
   assert.deepEqual(filterBooks(null, ''), []);
+});
+
+// --- sortBooks (sort the shelf) --------------------------------------------
+
+const sortShelf = [
+  new Book({ id: '1', title: 'The Hobbit', author: 'J.R.R. Tolkien', pages: 310 }),
+  new Book({ id: '2', title: '  dune  ', author: 'frank herbert', pages: 412 }),
+  new Book({ id: '3', title: 'Neuromancer', author: 'William Gibson', pages: 95 }),
+];
+
+test('sortBooks: sorts by title asc and desc, case-insensitively with trim', () => {
+  const asc = sortBooks(sortShelf, 'title', 'asc');
+  assert.deepEqual(
+    asc.map((b) => b.id),
+    ['2', '3', '1'],
+  );
+
+  const desc = sortBooks(sortShelf, 'title', 'desc');
+  assert.deepEqual(
+    desc.map((b) => b.id),
+    ['1', '3', '2'],
+  );
+});
+
+test('sortBooks: sorts by author asc and desc, case-insensitively with trim', () => {
+  const asc = sortBooks(sortShelf, 'author', 'asc');
+  assert.deepEqual(
+    asc.map((b) => b.id),
+    ['2', '1', '3'],
+  );
+
+  const desc = sortBooks(sortShelf, 'author', 'desc');
+  assert.deepEqual(
+    desc.map((b) => b.id),
+    ['3', '1', '2'],
+  );
+});
+
+test('sortBooks: sorts by pages numerically (asc and desc)', () => {
+  const asc = sortBooks(sortShelf, 'pages', 'asc');
+  assert.deepEqual(
+    asc.map((b) => b.pages),
+    [95, 310, 412],
+  );
+
+  const desc = sortBooks(sortShelf, 'pages', 'desc');
+  assert.deepEqual(
+    desc.map((b) => b.pages),
+    [412, 310, 95],
+  );
+});
+
+test('sortBooks: is stable (equal keys preserve insertion order)', () => {
+  const ties = [
+    new Book({ id: 'a', title: 'Dune', author: 'Herbert', pages: 412 }),
+    new Book({ id: 'b', title: 'dune', author: 'Other', pages: 412 }),
+    new Book({ id: 'c', title: '  DUNE  ', author: 'Third', pages: 412 }),
+  ];
+
+  assert.deepEqual(
+    sortBooks(ties, 'title', 'asc').map((b) => b.id),
+    ['a', 'b', 'c'],
+  );
+  assert.deepEqual(
+    sortBooks(ties, 'title', 'desc').map((b) => b.id),
+    ['a', 'b', 'c'],
+  );
+  assert.deepEqual(
+    sortBooks(ties, 'pages', 'desc').map((b) => b.id),
+    ['a', 'b', 'c'],
+  );
+});
+
+test('sortBooks: falsy, "insertion", or unknown key returns insertion order', () => {
+  for (const key of ['', null, undefined, 'insertion', 'rating']) {
+    const r = sortBooks(sortShelf, key, 'desc');
+    assert.deepEqual(
+      r.map((b) => b.id),
+      ['1', '2', '3'],
+      `key=${JSON.stringify(key)} should preserve insertion order`,
+    );
+    assert.notEqual(r, sortShelf, 'must return a new array');
+  }
+});
+
+test('sortBooks: never mutates the input array', () => {
+  const before = sortShelf.map((b) => b.id);
+  const r = sortBooks(sortShelf, 'pages', 'asc');
+  assert.notEqual(r, sortShelf);
+  assert.deepEqual(
+    sortShelf.map((b) => b.id),
+    before,
+  );
+  r.pop();
+  assert.equal(sortShelf.length, 3);
+});
+
+test('sortBooks: tolerates empty, null, or undefined input', () => {
+  assert.deepEqual(sortBooks([], 'title', 'asc'), []);
+  assert.deepEqual(sortBooks(null, 'title', 'asc'), []);
+  assert.deepEqual(sortBooks(undefined, 'pages', 'desc'), []);
 });
