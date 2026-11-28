@@ -23,35 +23,45 @@ npx serve .        # or: python3 -m http.server
 - **Search** — a search box over the shelf filters by title or author,
   case-insensitively, on every keystroke. The book count always shows the
   total, and a dedicated message appears when a search matches nothing.
+- **Sort** — a sort selector orders the visible shelf by insertion order,
+  title (A→Z / Z→A), author (A→Z / Z→A), or pages (low→high / high→low)
+  without reordering the underlying stored library.
 - **On the shelf** — every book renders as a card; an empty state shows
   until the first book is added.
 - **Validation** — empty fields, non-numeric, zero, negative and fractional
   page counts are all rejected with an inline error message — on both add
   and edit.
 - **Resilient storage** — corrupt or partial saved data is dropped
-  silently; quota and security failures are reported, never thrown.
-- **Accessibility** — labelled inputs, `role="alert"` errors, live count.
+  silently; quota and security failures are reported and surfaced as a
+  transient, dismissible `role="alert"` warning banner while preserving
+  in-session state.
+- **Responsive layout** — a 640px mobile breakpoint stacks form fields,
+  expands search and sort controls to full width, and collapses book cards
+  to a single column without horizontal overflow.
+- **Accessibility** — labelled inputs, `role="alert"` errors and save
+  warnings, live count.
 
 ## Structure
 
 | File | Purpose |
 |------|---------|
-| `index.html` | Markup: the add-book form (doubles as edit form) and the library list. |
-| `lib.js` | Pure, framework-free logic: the `Book` model (with stable ids), `parseBookInput()`, `addBook()`, `updateBook()`, `removeBook()`, `filterBooks()`, and the storage round-trip via `saveLibrary()`/`loadLibrary()`. No DOM access, so it's fully unit-testable. |
-| `script.js` | Thin UI layer — wires the form and the search box to `lib.js`, renders the shelf, and handles edit/remove mode and persistence. |
-| `styles.css` | The stylesheet (linked directly by the page). |
+| `index.html` | Markup: the add-book form (doubles as edit form), save-warning banner, shelf search/sort controls, and the library list. |
+| `lib.js` | Pure, framework-free logic: the `Book` model (with stable ids), `parseBookInput()`, `addBook()`, `updateBook()`, `removeBook()`, `filterBooks()`, `sortBooks()`, and the storage round-trip via `saveLibrary()`/`loadLibrary()`. No DOM access, so it's fully unit-testable. |
+| `script.js` | Thin UI layer — wires the form, search box, sort selector, and `createPersister()` warning banner to `lib.js`, renders the shelf, and handles edit/remove mode and persistence. |
+| `styles.css` | The stylesheet (linked directly by the page), including the 640px mobile breakpoint. |
 | `lib.test.js` | Unit tests for the core logic (Node's built-in test runner). |
-| `persistence.test.js` | Unit tests for the save/load round-trip, including corrupt data and quota failures. |
+| `persistence.test.js` | Unit tests for the save/load round-trip and save-warning banner, including corrupt data and quota failures. |
 | `edit-remove.test.js` | Unit tests for `updateBook()` / `removeBook()`. |
-| `tests/smoke.spec.js` | Playwright browser smoke tests: render, add, validate, edit, remove, and reload-persistence. |
+| `tests/smoke.spec.js` | Playwright browser smoke tests: render, add, validate, edit, remove, search, and reload-persistence. |
+| `tests/shelf-polish.smoke.spec.js` | Playwright browser smoke tests for shelf sorting, storage-failure warnings, and mobile viewport layout. |
 
 ## Tests
 
 Two layers:
 
 ```bash
-npm test                     # 35 unit tests (node:test)
-npx playwright test          # 11 browser smoke tests (Playwright)
+npm test                     # 45 unit tests (node:test)
+npx playwright test          # 14 browser smoke tests (Playwright)
 ```
 
 The unit suite covers `lib.js` end to end using plain in-memory storage
