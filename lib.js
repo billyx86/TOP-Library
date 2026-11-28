@@ -164,6 +164,44 @@ export function filterBooks(books, query) {
 }
 
 /**
+ * Sort a library by a given key and direction. Pure and stable: returns a new
+ * array, never mutates the input, and preserves insertion order for equal keys.
+ *
+ * Supported keys:
+ * - `'title'` / `'author'` — case-insensitive trimmed string comparison
+ * - `'pages'` — numeric comparison
+ *
+ * When `key` is falsy, `'insertion'`, or any unknown key, a shallow copy of the
+ * input is returned in insertion order.
+ *
+ * @param {Book[]} books
+ * @param {'insertion'|'title'|'author'|'pages'|string} [key]
+ * @param {'asc'|'desc'} [direction='asc']
+ * @returns {Book[]}
+ */
+export function sortBooks(books, key, direction = 'asc') {
+  const current = Array.isArray(books) ? books : [];
+  if (!key || key === 'insertion') return [...current];
+  if (key !== 'title' && key !== 'author' && key !== 'pages') {
+    return [...current];
+  }
+
+  const factor = direction === 'desc' ? -1 : 1;
+  return [...current].sort((a, b) => {
+    let cmp = 0;
+    if (key === 'pages') {
+      cmp = Number(a?.pages ?? 0) - Number(b?.pages ?? 0);
+    } else {
+      const aVal = String(a?.[key] ?? '').trim().toLowerCase();
+      const bVal = String(b?.[key] ?? '').trim().toLowerCase();
+      if (aVal < bVal) cmp = -1;
+      else if (aVal > bVal) cmp = 1;
+    }
+    return cmp === 0 ? 0 : cmp * factor;
+  });
+}
+
+/**
  * Update a book in place (by id) with a fully-validated patch. Pure: returns
  * a new array, never mutates the input. The patch must contain ALL fields
  * (title, author, pages) — it is validated with the same rules as a new
