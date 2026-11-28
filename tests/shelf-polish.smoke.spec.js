@@ -76,3 +76,36 @@ test('sort selector reorders the rendered shelf by Title A→Z and Pages low→h
   await page.selectOption('#library-sort', { label: 'Insertion order' });
   assert.deepEqual(await titles(), ['The Hobbit', 'Dune', 'Neuromancer']);
 });
+
+// --- persistence failure warning (issue #16) --------------------------------
+
+test('storage failure surfaces a dismissible save-warning while keeping in-session state', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    };
+  });
+
+  await page.goto(baseUrl);
+  await addBookViaForm(page, 'Dune', 'Frank Herbert', '412');
+
+  // Book still renders in-session even though localStorage threw.
+  const cards = page.locator('#library .book-card');
+  assert.equal(await cards.count(), 1);
+  assert.equal(await page.locator('#book-count').textContent(), '1 book');
+
+  // Dedicated role="alert" banner appears with the failure message.
+  const warning = page.locator('.save-warning[role="alert"]');
+  await warning.waitFor({ state: 'visible' });
+  assert.equal(await warning.isVisible(), true);
+  const warningText = await warning.textContent();
+  assert.match(warningText, /Changes could not be saved:/);
+  assert.match(warningText, /Quota exceeded/);
+
+  // Dismiss button hides the warning immediately.
+  await page.click('.save-warning-dismiss[aria-label="Dismiss save warning"]');
+  await warning.waitFor({ state: 'hidden' });
+  assert.equal(await warning.isVisible(), false);
+});
