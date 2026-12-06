@@ -77,6 +77,19 @@ export function addBook(books, input) {
 }
 
 export const STORAGE_VERSION = 1;
+export const VIEW_STATE_KEY = 'top-library.view';
+
+const VALID_SORT_VALUES = new Set([
+  'insertion',
+  'title:asc',
+  'title:desc',
+  'author:asc',
+  'author:desc',
+  'pages:asc',
+  'pages:desc',
+]);
+
+const DEFAULT_VIEW_STATE = Object.freeze({ query: '', sort: 'insertion' });
 
 function validateBookEntry(entry) {
   const titleInput = typeof entry.title === 'string' ? entry.title : '';
@@ -279,6 +292,69 @@ export function loadLibrary(storage, key = 'top-library.books') {
 
   const envelope = migrate(parsed);
   return envelope ? envelope.books : [];
+}
+
+/**
+ * Save the user's shelf view state (search query + sort selection) to storage.
+ * Pure: never throws — storage failures yield `{ saved: false, error }`.
+ *
+ * @param {{getItem: Function, setItem: Function}} storage
+ * @param {{query?: string, sort?: string}} [state]
+ * @param {string} [key]
+ * @returns {{saved: boolean, error?: string}}
+ */
+export function saveViewState(storage, state, key = VIEW_STATE_KEY) {
+  const source = state && typeof state === 'object' ? state : {};
+  const query = typeof source.query === 'string' ? source.query : DEFAULT_VIEW_STATE.query;
+  const sort =
+    typeof source.sort === 'string' && VALID_SORT_VALUES.has(source.sort)
+      ? source.sort
+      : DEFAULT_VIEW_STATE.sort;
+  const payload = JSON.stringify({ query, sort });
+  try {
+    storage.setItem(key, payload);
+    return { saved: true };
+  } catch (err) {
+    return { saved: false, error: String(err?.message ?? err) };
+  }
+}
+
+/**
+ * Load the user's shelf view state (search query + sort selection) from
+ * storage. Best-effort and defensive: missing keys, storage failures, corrupt
+ * JSON, non-object payloads, or unknown sort values fall back to
+ * `{ query: '', sort: 'insertion' }`. Never throws.
+ *
+ * @param {{getItem: Function, setItem: Function}} storage
+ * @param {string} [key]
+ * @returns {{query: string, sort: string}}
+ */
+export function loadViewState(storage, key = VIEW_STATE_KEY) {
+  let raw;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return { ...DEFAULT_VIEW_STATE };
+  }
+  if (raw == null || raw === '') return { ...DEFAULT_VIEW_STATE };
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ...DEFAULT_VIEW_STATE };
+  }
+
+  if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ...DEFAULT_VIEW_STATE };
+  }
+
+  const query = typeof parsed.query === 'string' ? parsed.query : DEFAULT_VIEW_STATE.query;
+  const sort =
+    typeof parsed.sort === 'string' && VALID_SORT_VALUES.has(parsed.sort)
+      ? parsed.sort
+      : DEFAULT_VIEW_STATE.sort;
+  return { query, sort };
 }
 
 /**

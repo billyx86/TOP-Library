@@ -6,6 +6,8 @@ import {
   saveLibrary,
   serializeLibrary,
   parseImportedPayload,
+  loadViewState,
+  saveViewState,
   updateBook,
   removeBook,
   filterBooks,
@@ -299,11 +301,21 @@ if (typeof document !== 'undefined') {
 
   // Live-filter the shelf as the user types. The query is applied on every
   // keystroke (including the native clear button on type="search").
-  searchInput.addEventListener('input', () => renderLibrary());
+  searchInput.addEventListener('input', () => {
+    saveViewState(window.localStorage, {
+      query: searchInput.value,
+      sort: sortSelect.value,
+    });
+    renderLibrary();
+  });
 
   // Sort only the visible view; myLibrary keeps its stored insertion order.
   sortSelect.addEventListener('change', () => {
     currentSort = parseSortValue(sortSelect.value);
+    saveViewState(window.localStorage, {
+      query: searchInput.value,
+      sort: sortSelect.value,
+    });
     renderLibrary();
   });
 
@@ -352,6 +364,12 @@ if (typeof document !== 'undefined') {
       renderIoStatus(`Imported ${count} ${count === 1 ? 'book' : 'books'}.`);
     });
   }
+
+  // Restore persisted search query and sort selection before initial render.
+  const view = loadViewState(window.localStorage);
+  searchInput.value = view.query;
+  sortSelect.value = view.sort;
+  currentSort = parseSortValue(view.sort);
 
   renderLibrary();
 }
