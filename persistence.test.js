@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Book, addBook, saveLibrary, loadLibrary, newId } from './lib.js';
+import { Book, addBook, saveLibrary, loadLibrary, migrate, newId } from './lib.js';
 import { createPersister } from './script.js';
 
 /** In-memory stand-in for localStorage. */
@@ -84,8 +84,9 @@ test('loadLibrary: corrupt JSON → empty list (no throw)', () => {
   assert.deepEqual(loadLibrary(storage), []);
 });
 
-test('loadLibrary: non-array payload → empty list', () => {
+test('loadLibrary: unrecognisable object payload (missing books) → empty list', () => {
   const storage = mockStorage();
+  // An object without a `books` array is unrecognisable and returns [].
   storage.setItem('top-library.books', JSON.stringify({ title: 'not an array' }));
   assert.deepEqual(loadLibrary(storage), []);
 });
@@ -118,6 +119,101 @@ test('save → load preserves ids so edit/remove can target books', () => {
   saveLibrary(storage, books);
   const loaded = loadLibrary(storage);
   assert.equal(loaded[0].id, books[0].id);
+});
+
+// --- versioned storage envelope & migrate() (issue #20) ---------------------
+
+test('saveLibrary: writes a versioned { version: 1, books } envelope', () => {
+  const storage = mockStorage();
+  const books = [new Book({ id: 'b1', title: 'Dune', author: 'Herbert', pages: 412 })];
+  const result = saveLibrary(storage, books);
+  assert.equal(result.saved, true);
+
+  const raw = storage.getItem('top-library.books');
+  const parsed = JSON.parse(raw);
+  assert.equal(parsed.version, 1);
+  assert.ok(Array.isArray(parsed.books));
+  assert.deepEqual(parsed.books, [{ id: 'b1', title: 'Dune', author: 'Herbert', pages: 412 }]);
+});
+
+test('migrate: converts legacy bare arrays to v1 envelopes of Book instances', () => {
+  const migrated = migrate([
+    { id: 'old-1', title: 'Dune', author: 'Herbert', pages: 412 },
+    { title: 'The Hobbit', author: 'Tolkien', pages: 310 },
+  ]);
+  assert.ok(migrated);
+  assert.equal(migrated.version, 1);
+  assert.equal(migrated.books.length, 2);
+  assert.ok(migrated.books[0] instanceof Book);
+  assert.equal(migrated.books[0].id, 'old-1');
+  assert.ok(migrated.books[1] instanceof Book);
+  assert.ok(typeof migrated.books[1].id === 'string' && migrated.books[1].id.length > 0);
+});
+
+test('migrate: converts legacy { books } objects (v0) to v1 envelopes', () => {
+  const migrated = migrate({
+    books: [{ id: 'v0-1', title: 'Neuromancer', author: 'Gibson', pages: 271 }],
+  });
+  assert.ok(migrated);
+  assert.equal(migrated.version, 1);
+  assert.equal(migrated.books.length, 1);
+  assert.ok(migrated.books[0] instanceof Book);
+  assert.equal(migrated.books[0].id, 'v0-1');
+  assert.equal(migrated.books[0].title, 'Neuromancer');
+});
+
+test('migrate: passes through v1 envelopes and leniently drops invalid entries', () => {
+  const migrated = migrate({
+    version: 1,
+    books: [
+      { id: '1', title: 'Good', author: 'Author', pages: 120 },
+      { id: '2', title: '', author: 'Author', pages: 120 },
+      { id: '3', title: 'Bad pages', author: 'Author', pages: 0 },
+      ['not', 'a', 'book'],
+      null,
+    ],
+  });
+  assert.ok(migrated);
+  assert.equal(migrated.version, 1);
+  assert.equal(migrated.books.length, 1);
+  assert.equal(migrated.books[0].id, '1');
+});
+
+test('migrate: returns null for unrecognisable payloads and unknown versions', () => {
+  for (const bad of [
+    null,
+    undefined,
+    'string',
+    42,
+    true,
+    {},
+    { title: 'not an envelope' },
+    { books: 'not an array' },
+    { version: 1 },
+    { version: 1, books: null },
+    { version: 2, books: [] },
+    { version: '1', books: [] },
+    { version: 0, books: [] },
+  ]) {
+    assert.equal(migrate(bad), null, `expected null for ${JSON.stringify(bad)}`);
+  }
+});
+
+test('loadLibrary: loads legacy { books } objects and rejects unknown version envelopes', () => {
+  const storage = mockStorage();
+  storage.setItem(
+    'top-library.books',
+    JSON.stringify({ books: [{ id: '1', title: 'Dune', author: 'Herbert', pages: 412 }] }),
+  );
+  const loaded = loadLibrary(storage);
+  assert.equal(loaded.length, 1);
+  assert.equal(loaded[0].title, 'Dune');
+
+  storage.setItem(
+    'top-library.books',
+    JSON.stringify({ version: 99, books: [{ id: '1', title: 'Future', author: 'X', pages: 10 }] }),
+  );
+  assert.deepEqual(loadLibrary(storage), []);
 });
 
 // --- persist() warning banner (issue #16) ----------------------------------

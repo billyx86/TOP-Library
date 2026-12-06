@@ -76,11 +76,80 @@ export function addBook(books, input) {
   return { ok: true, errors: [], books: [...current, new Book(result.book)] };
 }
 
+export const STORAGE_VERSION = 1;
+
+function validateBookEntry(entry) {
+  const titleInput = typeof entry.title === 'string' ? entry.title : '';
+  const authorInput = typeof entry.author === 'string' ? entry.author : '';
+  const pagesInput =
+    typeof entry.pages === 'number' || typeof entry.pages === 'string'
+      ? entry.pages
+      : entry.pages == null
+        ? ''
+        : 'NaN';
+  return parseBookInput({ title: titleInput, author: authorInput, pages: pagesInput });
+}
+
+function coerceBookEntry(entry) {
+  if (entry == null || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const checked = validateBookEntry(entry);
+  if (!checked.valid) return null;
+  const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : undefined;
+  return new Book({ id, ...checked.book });
+}
+
+function serializeEnvelope(books) {
+  const list = Array.isArray(books) ? books : [];
+  return {
+    version: STORAGE_VERSION,
+    books: list.map((b) => ({ id: b.id, title: b.title, author: b.author, pages: b.pages })),
+  };
+}
+
 /**
- * Serialise a library to JSON for storage. Pure: takes a storage object that
- * implements { getItem, setItem } (localStorage in the browser, a plain mock
- * in tests). Never throws — storage failures (quota, disabled) yield
- * { saved: false, error: '...' } so the caller can degrade gracefully.
+ * Migrate a parsed JSON library payload to the current versioned envelope
+ * `{ version: 1, books: Book[] }`.
+ *
+ * Accepts:
+ * - Legacy bare arrays (v0): `[book, ...]`
+ * - Legacy wrapper objects (v0): `{ books: [book, ...] }`
+ * - Current v1 envelopes: `{ version: 1, books: [book, ...] }`
+ *
+ * Invalid individual entries are dropped leniently (same contract as
+ * `loadLibrary`). Returns `null` for anything unrecognisable (primitives,
+ * null, objects missing a `books` array, or unknown `version`).
+ *
+ * @param {unknown} payload
+ * @returns {{version: number, books: Book[]} | null}
+ */
+export function migrate(payload) {
+  if (payload == null || typeof payload !== 'object') return null;
+
+  let rawBooks;
+  if (Array.isArray(payload)) {
+    rawBooks = payload;
+  } else {
+    if ('version' in payload && payload.version !== undefined) {
+      if (payload.version !== STORAGE_VERSION) return null;
+    }
+    if (!Array.isArray(payload.books)) return null;
+    rawBooks = payload.books;
+  }
+
+  const books = [];
+  for (const entry of rawBooks) {
+    const book = coerceBookEntry(entry);
+    if (book) books.push(book);
+  }
+  return { version: STORAGE_VERSION, books };
+}
+
+/**
+ * Serialise a library to a versioned JSON envelope for storage. Pure: takes a
+ * storage object that implements { getItem, setItem } (localStorage in the
+ * browser, a plain mock in tests). Never throws — storage failures (quota,
+ * disabled) yield { saved: false, error: '...' } so the caller can degrade
+ * gracefully.
  *
  * @param {{getItem: Function, setItem: Function}} storage
  * @param {Book[]} books
@@ -88,10 +157,7 @@ export function addBook(books, input) {
  * @returns {{saved: boolean, error?: string}}
  */
 export function saveLibrary(storage, books, key = 'top-library.books') {
-  const list = Array.isArray(books) ? books : [];
-  const payload = JSON.stringify(
-    list.map((b) => ({ id: b.id, title: b.title, author: b.author, pages: b.pages })),
-  );
+  const payload = JSON.stringify(serializeEnvelope(books), null, 2);
   try {
     storage.setItem(key, payload);
     return { saved: true };
@@ -104,7 +170,8 @@ export function saveLibrary(storage, books, key = 'top-library.books') {
  * Load and validate a library from storage. Pure and defensive:
  * - missing storage / missing key → empty list
  * - corrupt JSON → empty list (never throws)
- * - non-array payload → empty list
+ * - unrecognisable payload (non-object, missing `books`, unknown `version`) → empty list
+ * - legacy bare arrays and `{ books }` objects → migrated to v1
  * - entries missing required fields or with bad pages → dropped
  *
  * @param {{getItem: Function, setItem: Function}} storage
@@ -126,19 +193,9 @@ export function loadLibrary(storage, key = 'top-library.books') {
   } catch {
     return [];
   }
-  if (!Array.isArray(parsed)) return [];
 
-  const books = [];
-  for (const entry of parsed) {
-    if (entry == null || typeof entry !== 'object') continue;
-    const title = String(entry.title ?? '').trim();
-    const author = String(entry.author ?? '').trim();
-    const pages = Number(entry.pages);
-    if (!title || !author) continue;
-    if (!Number.isInteger(pages) || pages <= 0) continue;
-    books.push(new Book({ id: String(entry.id ?? ''), title, author, pages }));
-  }
-  return books;
+  const envelope = migrate(parsed);
+  return envelope ? envelope.books : [];
 }
 
 /**

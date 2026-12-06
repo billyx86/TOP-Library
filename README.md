@@ -18,8 +18,10 @@ npx serve .        # or: python3 -m http.server
 - **Add books** — title, author and page count, validated on submit.
 - **Edit & remove** — each card has Edit (reuses the form, fully validated
   on save) and Remove controls, plus a Cancel button for edits.
-- **Persistence** — the library is saved to `localStorage` after every
-  change and restored on load, so books survive a page reload.
+- **Persistence** — the library is saved to `localStorage` as a versioned
+  `{ version: 1, books }` envelope after every change and restored on load,
+  with `migrate()` upgrading legacy bare arrays and `{ books }` payloads
+  automatically so books survive a page reload.
 - **Search** — a search box over the shelf filters by title or author,
   case-insensitively, on every keystroke. The book count always shows the
   total, and a dedicated message appears when a search matches nothing.
@@ -46,11 +48,11 @@ npx serve .        # or: python3 -m http.server
 | File | Purpose |
 |------|---------|
 | `index.html` | Markup: the add-book form (doubles as edit form), save-warning banner, shelf search/sort controls, and the library list. |
-| `lib.js` | Pure, framework-free logic: the `Book` model (with stable ids), `parseBookInput()`, `addBook()`, `updateBook()`, `removeBook()`, `filterBooks()`, `sortBooks()`, and the storage round-trip via `saveLibrary()`/`loadLibrary()`. No DOM access, so it's fully unit-testable. |
+| `lib.js` | Pure, framework-free logic: the `Book` model (with stable ids), `parseBookInput()`, `addBook()`, `updateBook()`, `removeBook()`, `filterBooks()`, `sortBooks()`, and versioned storage via `migrate()`, `saveLibrary()`, and `loadLibrary()`. No DOM access, so it's fully unit-testable. |
 | `script.js` | Thin UI layer — wires the form, search box, sort selector, and `createPersister()` warning banner to `lib.js`, renders the shelf, and handles edit/remove mode and persistence. |
 | `styles.css` | The stylesheet (linked directly by the page), including the 640px mobile breakpoint. |
 | `lib.test.js` | Unit tests for the core logic (Node's built-in test runner). |
-| `persistence.test.js` | Unit tests for the save/load round-trip and save-warning banner, including corrupt data and quota failures. |
+| `persistence.test.js` | Unit tests for the versioned envelope, `migrate()`, save/load round-trip, and save-warning banner, including corrupt data and quota failures. |
 | `edit-remove.test.js` | Unit tests for `updateBook()` / `removeBook()`. |
 | `tests/smoke.spec.js` | Playwright browser smoke tests: render, add, validate, edit, remove, search, and reload-persistence. |
 | `tests/shelf-polish.smoke.spec.js` | Playwright browser smoke tests for shelf sorting, storage-failure warnings, and mobile viewport layout. |
@@ -60,7 +62,7 @@ npx serve .        # or: python3 -m http.server
 Two layers:
 
 ```bash
-npm test                     # 45 unit tests (node:test)
+npm test                     # 51 unit tests (node:test)
 npx playwright test          # 14 browser smoke tests (Playwright)
 ```
 
