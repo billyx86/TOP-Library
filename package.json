@@ -5,7 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node --test lib.test.js persistence.test.js edit-remove.test.js"
+    "test": "node --test lib.test.js persistence.test.js edit-remove.test.js import-export.test.js view-state.test.js"
   },
   "license": "MIT",
   "devDependencies": {
