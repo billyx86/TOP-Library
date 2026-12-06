@@ -145,6 +145,89 @@ export function migrate(payload) {
 }
 
 /**
+ * Serialise a library to a pretty-printed versioned JSON string
+ * `{ version: 1, books: [...] }` using the same envelope invariants as
+ * `saveLibrary()`. Pure: never throws.
+ *
+ * @param {Book[]} books
+ * @returns {string}
+ */
+export function serializeLibrary(books) {
+  return JSON.stringify(serializeEnvelope(books), null, 2);
+}
+
+/**
+ * Parse and strictly validate an imported JSON library string. Accepts a v1
+ * envelope (`{ version: 1, books }`), a legacy v0 `{ books }` object, or a
+ * legacy bare array via `migrate()`.
+ *
+ * All-or-nothing: any JSON syntax error, unrecognisable structure, unknown
+ * version, or invalid book entry yields `{ ok: false, errors, books: [] }`
+ * with no partial import. On success, returns `Book` instances preserving
+ * valid ids and generating ids when absent.
+ *
+ * @param {string} text
+ * @returns {{ok: boolean, errors: string[], books: Book[]}}
+ */
+export function parseImportedPayload(text) {
+  if (typeof text !== 'string' || !text.trim()) {
+    return { ok: false, errors: ['Invalid JSON: input is empty.'], books: [] };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    return { ok: false, errors: [`Invalid JSON: ${err?.message ?? err}`], books: [] };
+  }
+
+  const migrated = migrate(parsed);
+  if (migrated === null) {
+    if (parsed == null || typeof parsed !== 'object') {
+      return {
+        ok: false,
+        errors: ['Invalid library format: expected a JSON array or { version, books } object.'],
+        books: [],
+      };
+    }
+    if ('version' in parsed && parsed.version !== undefined && parsed.version !== STORAGE_VERSION) {
+      return {
+        ok: false,
+        errors: [`Unsupported library version: ${JSON.stringify(parsed.version)}.`],
+        books: [],
+      };
+    }
+    return {
+      ok: false,
+      errors: ['Invalid library format: missing a "books" array.'],
+      books: [],
+    };
+  }
+
+  const rawEntries = Array.isArray(parsed) ? parsed : parsed.books;
+  const errors = [];
+  for (let i = 0; i < rawEntries.length; i++) {
+    const entry = rawEntries[i];
+    if (entry == null || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(`books[${i}]: Expected a book object.`);
+      continue;
+    }
+    const checked = validateBookEntry(entry);
+    if (!checked.valid) {
+      for (const message of checked.errors) {
+        errors.push(`books[${i}]: ${message}`);
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors, books: [] };
+  }
+
+  return { ok: true, errors: [], books: migrated.books };
+}
+
+/**
  * Serialise a library to a versioned JSON envelope for storage. Pure: takes a
  * storage object that implements { getItem, setItem } (localStorage in the
  * browser, a plain mock in tests). Never throws — storage failures (quota,
@@ -157,7 +240,7 @@ export function migrate(payload) {
  * @returns {{saved: boolean, error?: string}}
  */
 export function saveLibrary(storage, books, key = 'top-library.books') {
-  const payload = JSON.stringify(serializeEnvelope(books), null, 2);
+  const payload = serializeLibrary(books);
   try {
     storage.setItem(key, payload);
     return { saved: true };

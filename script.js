@@ -4,6 +4,8 @@ import {
   addBook,
   loadLibrary,
   saveLibrary,
+  serializeLibrary,
+  parseImportedPayload,
   updateBook,
   removeBook,
   filterBooks,
@@ -106,6 +108,10 @@ if (typeof document !== 'undefined') {
   const countBadge = document.getElementById('book-count');
   const searchInput = document.getElementById('library-search');
   const sortSelect = document.getElementById('library-sort');
+  const exportButton = document.getElementById('export-library');
+  const importButton = document.getElementById('import-library');
+  const importFileInput = document.getElementById('import-file');
+  const ioStatus = document.getElementById('library-io-status');
   const saveWarning = document.getElementById('save-warning');
   const saveWarningText = document.getElementById('save-warning-text');
   const saveWarningDismiss = document.getElementById('save-warning-dismiss');
@@ -119,6 +125,36 @@ if (typeof document !== 'undefined') {
   function renderError(message) {
     errorList.textContent = message || '';
     errorList.hidden = !message;
+  }
+
+  function renderIoStatus(message, { isError = false } = {}) {
+    if (!ioStatus) return;
+    ioStatus.textContent = message || '';
+    ioStatus.classList.toggle('library-io-status--error', Boolean(message && isError));
+    ioStatus.hidden = !message;
+  }
+
+  function downloadLibraryBackup(books) {
+    if (
+      typeof Blob === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return;
+    }
+    const json = serializeLibrary(books);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `top-library-backup-${dateStamp}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if (typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
   }
 
   function persist() {
@@ -270,6 +306,52 @@ if (typeof document !== 'undefined') {
     currentSort = parseSortValue(sortSelect.value);
     renderLibrary();
   });
+
+  if (exportButton) {
+    exportButton.addEventListener('click', () => {
+      renderIoStatus('');
+      downloadLibraryBackup(myLibrary);
+    });
+  }
+
+  if (importButton && importFileInput) {
+    importButton.addEventListener('click', () => {
+      importFileInput.click();
+    });
+
+    importFileInput.addEventListener('change', async () => {
+      const file = importFileInput.files?.[0];
+      importFileInput.value = '';
+      if (!file) return;
+
+      const proceed =
+        typeof confirm === 'function'
+          ? confirm('Importing will replace your current library. Continue?')
+          : true;
+      if (!proceed) return;
+
+      let text;
+      try {
+        text = await file.text();
+      } catch (err) {
+        renderIoStatus(`Could not read file: ${err?.message ?? err}`, { isError: true });
+        return;
+      }
+
+      const result = parseImportedPayload(text);
+      if (!result.ok) {
+        renderIoStatus(`Import failed: ${result.errors.join(' ')}`, { isError: true });
+        return;
+      }
+
+      myLibrary = result.books;
+      if (editingId !== null) exitEditMode();
+      renderLibrary();
+      persist();
+      const count = myLibrary.length;
+      renderIoStatus(`Imported ${count} ${count === 1 ? 'book' : 'books'}.`);
+    });
+  }
 
   renderLibrary();
 }
