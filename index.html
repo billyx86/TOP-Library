@@ -66,7 +66,13 @@
           <option value="pages:asc">Pages low→high</option>
           <option value="pages:desc">Pages high→low</option>
         </select>
+        <div class="library-io-actions">
+          <button type="button" id="export-library" class="button--ghost library-io-button">Export JSON</button>
+          <button type="button" id="import-library" class="button--ghost library-io-button">Import JSON</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+        </div>
       </div>
+      <p class="library-io-status" id="library-io-status" role="status" aria-live="polite" hidden></p>
       <p class="empty-state" id="empty-state">No books yet — add your first one above.</p>
       <p class="no-match" id="no-match" hidden>No books match your search.</p>
       <ul class="library" id="library"></ul>

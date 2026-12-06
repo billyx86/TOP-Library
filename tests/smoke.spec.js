@@ -198,9 +198,10 @@ test('the library is stored under the exact key with the serialised book shape',
     return raw === null ? null : JSON.parse(raw);
   });
 
-  expect(Array.isArray(stored)).toBe(true);
-  expect(stored).toHaveLength(1);
-  const entry = stored[0];
+  expect(stored.version).toBe(1);
+  expect(Array.isArray(stored.books)).toBe(true);
+  expect(stored.books).toHaveLength(1);
+  const entry = stored.books[0];
   expect(entry.title).toBe('The Hobbit');
   expect(entry.author).toBe('Tolkien');
   expect(entry.pages).toBe(310);
