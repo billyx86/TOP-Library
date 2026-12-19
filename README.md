@@ -74,7 +74,7 @@ Two layers:
 
 ```bash
 npm test                     # full *.test.js unit suite (node --test)
-npx playwright test          # 14 browser smoke tests (Playwright)
+npx playwright test          # browser smoke tests (Playwright)
 ```
 
 `npm test` runs the entire `*.test.js` unit suite via `node --test`,
