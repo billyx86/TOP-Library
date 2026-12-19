@@ -73,20 +73,20 @@ npx serve .        # or: python3 -m http.server
 Two layers:
 
 ```bash
-npm test                     # 51 core unit tests (node:test)
-node --test *.test.js        # 68 total unit tests (including import-export & view-state)
+npm test                     # full *.test.js unit suite (node --test)
 npx playwright test          # 14 browser smoke tests (Playwright)
 ```
 
-The unit suite covers `lib.js` end to end using plain in-memory storage
-mocks. The smoke suite drives the real page in headless Chromium — for a
-local run without downloading browsers, point it at an existing
-Chromium/Chrome:
+`npm test` runs the entire `*.test.js` unit suite via `node --test`,
+covering `lib.js` end to end using plain in-memory storage mocks. The
+smoke suite drives the real page in headless Chromium — for a local run
+without downloading browsers, point it at an existing Chromium/Chrome:
 
 ```bash
 PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium npx playwright test
 ```
 
 CI runs both on every push and pull request
-(`.github/workflows/ci.yml`): a unit job and a smoke job that installs
-Chromium via `npx playwright install --with-deps`.
+(`.github/workflows/ci.yml`): a unit job (`npm test`) alongside the
+Playwright smoke job (which installs Chromium via
+`npx playwright install --with-deps`).
