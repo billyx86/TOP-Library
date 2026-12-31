@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 4199;
 
 const MIME = {
   '.html': 'text/html',
@@ -35,8 +34,9 @@ test.beforeAll(async () => {
       res.writeHead(404).end('Not found');
     }
   });
-  await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
-  baseUrl = `http://127.0.0.1:${PORT}/`;
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  baseUrl = `http://127.0.0.1:${port}/`;
 });
 
 test.afterAll(async () => {

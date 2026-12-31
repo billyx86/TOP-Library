@@ -1,6 +1,5 @@
 // Browser smoke tests for shelf sorting (#17), persistence failure warnings (#16),
-// and responsive mobile layout (#15). Uses raw node:assert/strict (no extra matchers)
-// and an ephemeral localhost port so it never collides with tests/smoke.spec.js.
+// and responsive mobile layout (#15). Uses raw node:assert/strict (no extra matchers).
 import { test } from '@playwright/test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
